@@ -1,0 +1,68 @@
+@gateway = http://localhost:8080
+@usuarioSvc = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+# =========================================================
+# USUÁRIO ↔ CREDENCIAL (regras 19 e 22)
+# Fluxo do monolítico preservado: criar credencial → associar
+# =========================================================
+
+### 1. Criar credencial avulsa (direto no :8081) → 201 (vira a credencial 5)
+POST {{usuarioSvc}}/api/credenciais
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "USUARIO_SENHA",
+  "nomeUsuario": "cliente.novo",
+  "senha": "senha123"
+}
+
+### 2. Associar a credencial 5 ao usuário 4 (via gateway) → 200/201
+POST {{gateway}}/api/usuarios/4/credenciais
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "credencialId": 5 }
+
+### 3. Listar credenciais do usuário 4 → 200 (sem expor senha)
+GET {{gateway}}/api/usuarios/4/credenciais
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 4. Tentar associar a MESMA credencial ao usuário 3 → 409 (regra 19)
+POST {{gateway}}/api/usuarios/3/credenciais
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "credencialId": 5 }
+
+### 5. Excluir credencial associada (registro) → 409 (regra 22)
+DELETE {{usuarioSvc}}/api/credenciais/5
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 6. Desassociar do usuário 4 → 204
+DELETE {{gateway}}/api/usuarios/4/credenciais/5
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 7. Agora excluir o registro → 204
+DELETE {{usuarioSvc}}/api/credenciais/5
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# =========================================================
+# ⚠ LIMITAÇÃO CONHECIDA — bancos separados
+# A credencial criada/associada acima existe só no usuario_db.
+# O auth-service tem banco próprio (auth_db), então o login
+# com ela retorna 401. Só os 4 logins de seed funcionam.
+# =========================================================
+
+### Login com a credencial associada em runtime → 401
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "cliente.novo", "senha": "senha123" }

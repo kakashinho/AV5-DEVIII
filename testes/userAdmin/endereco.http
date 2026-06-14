@@ -1,0 +1,64 @@
+@gateway = http://localhost:8080
+# O gateway agora roteia /api/enderecos para o usuario-service:
+@usuarioSvc = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+# =========================================================
+# ENDEREÇOS — direto no :8081 + sub-recurso do usuário via gateway
+# =========================================================
+
+### Listar → 200
+GET {{usuarioSvc}}/api/enderecos
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Criar → 201
+POST {{usuarioSvc}}/api/enderecos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "estado": "SP",
+  "cidade": "São Paulo",
+  "bairro": "Liberdade",
+  "rua": "Rua C",
+  "numero": "30",
+  "codigoPostal": "01500-000"
+}
+
+### Inexistente → 404
+GET {{usuarioSvc}}/api/enderecos/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# ── Endereço como sub-recurso do usuário (via gateway) ──
+
+### Definir endereço do usuário 4 → 200/201
+POST {{gateway}}/api/usuarios/4/endereco
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "estado": "SP",
+  "cidade": "São Paulo",
+  "bairro": "Sé",
+  "rua": "Rua D",
+  "numero": "40",
+  "codigoPostal": "01000-000"
+}
+
+### Buscar endereço do usuário 4 → 200
+GET {{gateway}}/api/usuarios/4/endereco
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Remover endereço do usuário 4 → 204
+DELETE {{gateway}}/api/usuarios/4/endereco
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Buscar endereço de usuário sem endereço → 404
+GET {{gateway}}/api/usuarios/1/endereco
+Authorization: Bearer {{loginAdmin.response.body.token}}

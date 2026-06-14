@@ -1,0 +1,63 @@
+@gateway = http://localhost:8080
+@usuarioSvc = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+# =========================================================
+# USUÁRIO ↔ EMAIL (regra 17) — seed: email 1 já é do usuário 3
+# =========================================================
+
+### 1. Criar email avulso (direto no :8081) → 201 (anote o id, ex.: 3)
+POST {{usuarioSvc}}/api/emails
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "endereco": "associacao@teste.com" }
+
+### 2. Associar o email 3 ao usuário 4 (via gateway) → 200/201
+POST {{gateway}}/api/usuarios/4/emails
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "emailId": 3 }
+
+### 3. Listar emails do usuário 4 → 200
+GET {{gateway}}/api/usuarios/4/emails
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 4. Tentar associar o MESMO email ao usuário 3 → 409 (regra 17)
+POST {{gateway}}/api/usuarios/3/emails
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "emailId": 3 }
+
+### 5. Associar email já do usuário 3 (id 1) a outro usuário → 409
+POST {{gateway}}/api/usuarios/4/emails
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "emailId": 1 }
+
+### 6. Email inexistente → 404
+POST {{gateway}}/api/usuarios/4/emails
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "emailId": 999999 }
+
+### 7. Desassociar email 3 do usuário 4 → 204
+DELETE {{gateway}}/api/usuarios/4/emails/3
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 8. Atualizar email do usuário (normaliza para minúsculas) → 200
+PUT {{gateway}}/api/usuarios/3/emails/1
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "endereco": "Vendedor@Teste.COM" }

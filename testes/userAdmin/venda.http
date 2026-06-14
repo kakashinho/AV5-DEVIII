@@ -1,0 +1,289 @@
+@gateway = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+### Login VENDEDOR (usuário 3)
+# @name loginVendedor
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "vendedor", "senha": "123456" }
+
+### Login CLIENTE (usuário 4)
+# @name loginCliente
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "cliente", "senha": "123456" }
+
+# =========================================================
+# VENDAS — seed: vendas 1 e 2 (FECHADAS, cliente 4, funcionário 3)
+# IDs de referência: cliente=4, vendedor=3, veículo=1, empresa=1,
+# mercadorias 1 e 2 (29 un cada), serviços 1, 2 e 3
+# =========================================================
+
+### Listar todas (ADMIN) → 200
+GET {{gateway}}/api/vendas
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Filtro por cliente (correção: antes era ignorado) → 200 só vendas do 4
+GET {{gateway}}/api/vendas?clienteId=4
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Filtro por funcionário → 200 só vendas do 3
+GET {{gateway}}/api/vendas?funcionarioId=3
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Filtro sem resultado → 200 lista vazia
+GET {{gateway}}/api/vendas?clienteId=1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### CLIENTE lista vendas → 200 (apenas as próprias, regra 33)
+GET {{gateway}}/api/vendas
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### CLIENTE vê a própria venda 1 → 200
+GET {{gateway}}/api/vendas/1
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### VENDEDOR vê venda 1 (é o funcionário dela) → 200 (regra 34)
+GET {{gateway}}/api/vendas/1
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+### Venda inexistente → 404
+GET {{gateway}}/api/vendas/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Vendas da empresa 1 → 200
+GET {{gateway}}/api/empresas/1/vendas
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# =========================================================
+# CRIAÇÃO — CASOS VÁLIDOS
+# =========================================================
+
+### ADMIN cria venda completa → 201 (vira a venda 3)
+POST {{gateway}}/api/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "identificacao": "VENDA-TESTE-01",
+  "clienteId": 4,
+  "funcionarioId": 3,
+  "veiculoId": 1,
+  "empresaId": 1,
+  "itens": [
+    { "mercadoriaId": 2, "quantidade": 2 }
+  ],
+  "servicos": [
+    { "servicoId": 1 }
+  ]
+}
+
+### Conferir estoque da mercadoria 2 após a venda (29 → 27)
+GET {{gateway}}/api/mercadorias/2
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### VENDEDOR cria venda SEM funcionarioId → 201, auto-atribui 3 (Passo 4)
+POST {{gateway}}/api/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{
+  "identificacao": "VENDA-VENDEDOR-01",
+  "clienteId": 4,
+  "empresaId": 1,
+  "servicos": [
+    { "servicoId": 2 }
+  ]
+}
+
+### Criar venda pela rota da empresa → 201
+POST {{gateway}}/api/empresas/1/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "identificacao": "VENDA-EMPRESA-01",
+  "clienteId": 4,
+  "funcionarioId": 3,
+  "servicos": [
+    { "servicoId": 3 }
+  ]
+}
+
+# =========================================================
+# AUTORIZAÇÃO NA CRIAÇÃO (Passo 4 + Security)
+# =========================================================
+
+### VENDEDOR tenta criar em nome de outro funcionário → 403
+POST {{gateway}}/api/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{
+  "identificacao": "VENDA-ROUBADA",
+  "clienteId": 4,
+  "funcionarioId": 1,
+  "empresaId": 1,
+  "servicos": [ { "servicoId": 1 } ]
+}
+
+### ADMIN sem funcionarioId → 400 (obrigatório para ADMIN/GERENTE)
+POST {{gateway}}/api/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "identificacao": "VENDA-SEM-FUNC",
+  "clienteId": 4,
+  "empresaId": 1,
+  "servicos": [ { "servicoId": 1 } ]
+}
+
+### CLIENTE tenta criar venda → 403 (Security)
+POST {{gateway}}/api/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+{
+  "identificacao": "VENDA-CLIENTE",
+  "clienteId": 4,
+  "funcionarioId": 3,
+  "empresaId": 1,
+  "servicos": [ { "servicoId": 1 } ]
+}
+
+# =========================================================
+# VALIDAÇÕES ACUMULADAS → 422 {"erros":[{campo,mensagem}]}
+# (correção: antes parava no primeiro erro com 409)
+# =========================================================
+
+### 4 erros de uma vez: sem itens + perfis trocados + veículo de outro dono
+POST {{gateway}}/api/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "identificacao": "VENDA-MULTI-ERRO",
+  "clienteId": 3,
+  "funcionarioId": 2,
+  "veiculoId": 1,
+  "empresaId": 1,
+  "itens": [],
+  "servicos": []
+}
+
+### Cliente = funcionário → 422 (lista inclui o erro da regra 8)
+POST {{gateway}}/api/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "identificacao": "VENDA-MESMA-PESSOA",
+  "clienteId": 4,
+  "funcionarioId": 4,
+  "empresaId": 1,
+  "servicos": [ { "servicoId": 1 } ]
+}
+
+### Estoque insuficiente no pre-check → 422
+POST {{gateway}}/api/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "identificacao": "VENDA-SEM-ESTOQUE",
+  "clienteId": 4,
+  "funcionarioId": 3,
+  "empresaId": 1,
+  "itens": [
+    { "mercadoriaId": 1, "quantidade": 9999 }
+  ]
+}
+
+### Sem empresaId → 400
+POST {{gateway}}/api/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "identificacao": "VENDA-SEM-EMPRESA",
+  "clienteId": 4,
+  "funcionarioId": 3,
+  "servicos": [ { "servicoId": 1 } ]
+}
+
+### identificacao vazia → 422 (Bean Validation)
+POST {{gateway}}/api/vendas
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "identificacao": "",
+  "clienteId": 4,
+  "funcionarioId": 3,
+  "empresaId": 1,
+  "servicos": [ { "servicoId": 1 } ]
+}
+
+# =========================================================
+# IMUTABILIDADE (regras 3 e 4) E CAMPOS FIXOS
+# =========================================================
+
+### Atualizar venda 1 (FECHADA) → 409 (regra 3)
+PUT {{gateway}}/api/vendas/1
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "identificacao": "NAO-PODE" }
+
+### Excluir venda 2 (FECHADA) → 409 (regra 4)
+DELETE {{gateway}}/api/vendas/2
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Trocar o cliente de uma venda ABERTA (id 3, criada acima) → 409
+PUT {{gateway}}/api/vendas/3
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "clienteId": 1 }
+
+### VENDEDOR tenta atualizar venda → 403 (PUT é ADMIN/GERENTE)
+PUT {{gateway}}/api/vendas/3
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{ "identificacao": "TENTATIVA" }
+
+# =========================================================
+# CANCELAMENTO E ESTOQUE (saga / compensação)
+# =========================================================
+
+### Cancelar a venda 3 (ABERTA) → 200 e estoque restaurado
+PUT {{gateway}}/api/vendas/3
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "status": "CANCELADA" }
+
+### Conferir estoque da mercadoria 2 restaurado (27 → 29)
+GET {{gateway}}/api/mercadorias/2
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Tentar alterar a venda cancelada → 409
+PUT {{gateway}}/api/vendas/3
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "identificacao": "NAO-PODE-MAIS" }
+
+### Desassociar venda da empresa → 409 (regra 32 — integridade contábil)
+DELETE {{gateway}}/api/empresas/1/vendas/1
+Authorization: Bearer {{loginAdmin.response.body.token}}

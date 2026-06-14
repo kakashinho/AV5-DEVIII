@@ -1,0 +1,202 @@
+@gateway = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+### Login VENDEDOR
+# @name loginVendedor
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "vendedor", "senha": "123456" }
+
+### Login CLIENTE
+# @name loginCliente
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "cliente", "senha": "123456" }
+
+# =========================================================
+# VEÍCULOS — seed: veículo 1 (ABC-0000, dono = usuário 4)
+# =========================================================
+
+### Listar (ADMIN) → 200
+GET {{gateway}}/api/veiculos
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Listar por proprietário → 200
+GET {{gateway}}/api/veiculos?proprietarioId=4
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### CLIENTE lista veículos → 200 (permitido para lista)
+GET {{gateway}}/api/veiculos
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### CLIENTE busca veículo por id → 403 (GET /{id} é ADMIN/GERENTE/VENDEDOR)
+GET {{gateway}}/api/veiculos/1
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### Buscar veículo 1 → 200 (com proprietarioNome)
+GET {{gateway}}/api/veiculos/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Inexistente → 404
+GET {{gateway}}/api/veiculos/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# =========================================================
+# CRIAÇÃO (regras 26, 44, 50 + Passo 6)
+# =========================================================
+
+### Criar veículo válido → 201 (vira o veículo 2)
+POST {{gateway}}/api/veiculos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "HATCH",
+  "modelo": "Yaris",
+  "placa": "XYZ1A11",
+  "proprietarioId": 4
+}
+
+### Placa duplicada → 409 (regra 44)
+POST {{gateway}}/api/veiculos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "SUV",
+  "modelo": "RAV4",
+  "placa": "ABC-0000",
+  "proprietarioId": 4
+}
+
+### Proprietário inexistente → 400 (regra 50)
+POST {{gateway}}/api/veiculos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "SUV",
+  "modelo": "RAV4",
+  "placa": "PRP9I99",
+  "proprietarioId": 999999
+}
+
+### Sem proprietário → 201 (campo opcional; vira o veículo 3, sem dono)
+POST {{gateway}}/api/veiculos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "PICKUP",
+  "modelo": "Hilux",
+  "placa": "SEM1D00"
+}
+
+### VENDEDOR cria veículo → 201 (Passo 6)
+POST {{gateway}}/api/veiculos
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{
+  "tipo": "MOTO",
+  "modelo": "CB 500",
+  "placa": "VND2E22",
+  "proprietarioId": 4
+}
+
+### Body sem campos obrigatórios → 422
+POST {{gateway}}/api/veiculos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{}
+
+# =========================================================
+# ATUALIZAÇÃO (regra 45)
+# =========================================================
+
+### Atualizar modelo → 200
+PUT {{gateway}}/api/veiculos/1
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "modelo": "Corolla Cross XRE" }
+
+### Trocar placa para uma já existente → 409 (regra 45)
+PUT {{gateway}}/api/veiculos/1
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "placa": "XYZ1A11" }
+
+### VENDEDOR tenta PUT → 403 (PUT é ADMIN/GERENTE)
+PUT {{gateway}}/api/veiculos/1
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{ "modelo": "Tentativa" }
+
+# =========================================================
+# REGRA 20 — associação não rouba veículo de outro dono
+# (correção: antes a associação sobrescrevia o proprietário)
+# =========================================================
+
+### Associar veículo 1 (dono = 4) ao usuário 3 → 409
+POST {{gateway}}/api/usuarios/3/veiculos/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Associar veículo 1 ao próprio dono (4) → idempotente, sem erro
+POST {{gateway}}/api/usuarios/4/veiculos/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Associar veículo 3 (sem dono) ao usuário 4 → 201/204
+POST {{gateway}}/api/usuarios/4/veiculos/3
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# =========================================================
+# TRANSFERÊNCIA E DESASSOCIAÇÃO (rotas legítimas de troca)
+# =========================================================
+
+### Transferência explícita do veículo 2 para o usuário 3 → 200
+PUT {{gateway}}/api/veiculos/2/proprietario/3
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Transferir de volta para o 4 → 200
+PUT {{gateway}}/api/veiculos/2/proprietario/4
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Desassociar proprietário do veículo 2 → 200/204 (VENDEDOR pode — Passo 15)
+DELETE {{gateway}}/api/veiculos/2/proprietario
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+### Desassociar via usuario-service: veículo 3 do usuário 4 → 204
+DELETE {{gateway}}/api/usuarios/4/veiculos/3
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# =========================================================
+# EXCLUSÃO (regras 42 e 43)
+# =========================================================
+
+### Excluir veículo 1 (tem dono E vendas) → 409 (regra 42)
+DELETE {{gateway}}/api/veiculos/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### VENDEDOR tenta excluir → 403 (DELETE é só ADMIN)
+DELETE {{gateway}}/api/veiculos/2
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+### Excluir veículo 2 (sem dono, sem vendas) → 204
+DELETE {{gateway}}/api/veiculos/2
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Excluir inexistente → 404
+DELETE {{gateway}}/api/veiculos/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}

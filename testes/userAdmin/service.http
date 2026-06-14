@@ -1,0 +1,85 @@
+@gateway = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+### Login CLIENTE
+# @name loginCliente
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "cliente", "senha": "123456" }
+
+# =========================================================
+# SERVIÇOS — seed: 1 Troca de rodas, 2 Alinhamento, 3 Balanceamento
+# (todos da empresa 1; serviços 1, 2 e 3 aparecem nas vendas seed)
+# =========================================================
+
+### Listar → 200
+GET {{gateway}}/api/servicos
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Buscar 1 → 200
+GET {{gateway}}/api/servicos/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### CLIENTE → 403
+GET {{gateway}}/api/servicos
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### Inexistente → 404
+GET {{gateway}}/api/servicos/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Criar serviço sem empresa → 201 (vira o serviço 4)
+POST {{gateway}}/api/servicos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "nome": "Polimento",
+  "descricao": "Teste",
+  "valor": 120.00
+}
+
+### Atualizar serviço 4 → 200
+PUT {{gateway}}/api/servicos/4
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "valor": 150.00 }
+
+# =========================================================
+# EXCLUSÃO E DESASSOCIAÇÃO (regras 16 e 48)
+# =========================================================
+
+### Excluir serviço 1 (associado à empresa) → 409 (regra 48 — empresa primeiro)
+DELETE {{gateway}}/api/servicos/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Desassociar serviço 1 da empresa (está na venda 1) → 409 (regra 16)
+DELETE {{gateway}}/api/empresas/1/servicos/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Excluir serviço 4 (sem empresa, sem vendas) → 204
+# Com o venda-service PARADO → 503 (fail-closed, correção aplicada)
+DELETE {{gateway}}/api/servicos/4
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Associar serviço existente à empresa → 200/204
+POST {{gateway}}/api/empresas/1/servicos/3
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Criar serviço já vinculado à empresa 1 → 201
+POST {{gateway}}/api/empresas/1/servicos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "nome": "Higienização",
+  "valor": 90.00
+}

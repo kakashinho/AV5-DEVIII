@@ -1,0 +1,188 @@
+@gateway = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+### Login GERENTE
+# @name loginGerente
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "gerente", "senha": "123456" }
+
+### Login VENDEDOR
+# @name loginVendedor
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "vendedor", "senha": "123456" }
+
+### Login CLIENTE
+# @name loginCliente
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "cliente", "senha": "123456" }
+
+# =========================================================
+# USUÁRIOS — CRUD (seed: 1=ADMIN, 2=GERENTE, 3=VENDEDOR, 4=CLIENTE)
+# =========================================================
+
+### Listar usuários (ADMIN) → 200
+GET {{gateway}}/api/usuarios
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Buscar usuário 4 → 200
+GET {{gateway}}/api/usuarios/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+###
+GET {{gateway}}/api/empresas/1/usuarios?perfil=ROLE_VENDEDOR
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Buscar inexistente → 404
+GET {{gateway}}/api/usuarios/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### ADMIN cria CLIENTE → 201 (anote o id para os testes seguintes)
+POST {{gateway}}/api/usuarios
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "nome": "Novo Cliente Teste",
+  "perfis": ["ROLE_CLIENTE"],
+  "empresaId": 1
+}
+
+### ADMIN atualiza usuário 4 → 200
+PUT {{gateway}}/api/usuarios/4
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "nomeSocial": "Cliente Atualizado" }
+
+# =========================================================
+# HIERARQUIA DE PERFIS (regras 28 e 29)
+# =========================================================
+
+### GERENTE tenta criar ADMIN → 409 (regra 28)
+POST {{gateway}}/api/usuarios
+Content-Type: application/json
+Authorization: Bearer {{loginGerente.response.body.token}}
+
+{
+  "nome": "Admin Pirata",
+  "perfis": ["ROLE_ADMIN"]
+}
+
+### GERENTE cria VENDEDOR → 201 (permitido)
+POST {{gateway}}/api/usuarios
+Content-Type: application/json
+Authorization: Bearer {{loginGerente.response.body.token}}
+
+{
+  "nome": "Vendedor do Gerente",
+  "perfis": ["ROLE_VENDEDOR"],
+  "empresaId": 1
+}
+
+### VENDEDOR tenta criar GERENTE → 409 (regra 29)
+POST {{gateway}}/api/usuarios
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{
+  "nome": "Gerente Pirata",
+  "perfis": ["ROLE_GERENTE"]
+}
+
+### VENDEDOR cria CLIENTE → 201 (único perfil permitido)
+POST {{gateway}}/api/usuarios
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{
+  "nome": "Cliente do Vendedor",
+  "perfis": ["ROLE_CLIENTE"]
+}
+
+# =========================================================
+# OWNERSHIP E RESTRIÇÕES (regras 30, 31, 33)
+# =========================================================
+
+### VENDEDOR tenta atualizar GERENTE (usuário 2) → 403 (regra 30)
+PUT {{gateway}}/api/usuarios/2
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{ "nome": "Tentativa" }
+
+### VENDEDOR atualiza CLIENTE (usuário 4) → 200
+PUT {{gateway}}/api/usuarios/4
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{ "nomeSocial": "Atualizado pelo vendedor" }
+
+### CLIENTE acessa o próprio cadastro → 200
+GET {{gateway}}/api/usuarios/4
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### CLIENTE tenta acessar cadastro alheio → 403
+GET {{gateway}}/api/usuarios/3
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### VENDEDOR tenta remover GERENTE (usuário 2) → 403 (regra 31)
+DELETE {{gateway}}/api/usuarios/2
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+# =========================================================
+# BLOQUEIOS POR VENDAS (regra 1 + remoção de perfil)
+# =========================================================
+
+### Remover usuário 4 (cliente com vendas 1 e 2) → 409 (regra 1)
+DELETE {{gateway}}/api/usuarios/4
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Remover usuário 3 (funcionário das vendas) → 409 (regra 1)
+DELETE {{gateway}}/api/usuarios/3
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Tirar ROLE_CLIENTE do usuário 4 (tem vendas como cliente) → 409
+PUT {{gateway}}/api/usuarios/4
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "perfis": ["ROLE_VENDEDOR"] }
+
+### Tirar ROLE_VENDEDOR do usuário 3 (tem vendas como funcionário) → 409
+PUT {{gateway}}/api/usuarios/3
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "perfis": ["ROLE_CLIENTE"] }
+
+### Remover usuário sem vendas (use o id criado acima, ex.: 5) → 204
+DELETE {{gateway}}/api/usuarios/5
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# =========================================================
+# /me E VENDAS DO USUÁRIO
+# =========================================================
+
+### /me do cliente → 200 { id: 4, ... }
+GET {{gateway}}/api/usuarios/me?nomeUsuario=cliente
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### Vendas do usuário 4 (proxy → venda-service, sem duplicar) → 200
+GET {{gateway}}/api/usuarios/4/vendas
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Veículos do usuário 4 → 200 (veículo 1)
+GET {{gateway}}/api/usuarios/4/veiculos
+Authorization: Bearer {{loginAdmin.response.body.token}}

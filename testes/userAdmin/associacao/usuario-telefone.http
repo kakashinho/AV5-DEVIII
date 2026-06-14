@@ -1,0 +1,71 @@
+@gateway = http://localhost:8080
+@usuarioSvc = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+### Login VENDEDOR
+# @name loginVendedor
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "vendedor", "senha": "123456" }
+
+# =========================================================
+# USUÁRIO ↔ TELEFONE
+# =========================================================
+
+### 1. Criar telefone avulso (direto no :8081) → 201 (anote o id, ex.: 1)
+POST {{usuarioSvc}}/api/telefones
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "ddd": "011", "numero": "988887777" }
+
+### 2. Associar o telefone 1 ao usuário 4 (via gateway) → 200/201
+POST {{gateway}}/api/usuarios/4/telefones
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "telefoneId": 1 }
+
+### 3. Listar telefones do usuário 4 → 200
+GET {{gateway}}/api/usuarios/4/telefones
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 4. Telefone inexistente → 404
+POST {{gateway}}/api/usuarios/4/telefones
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "telefoneId": 999999 }
+
+### 5. Atualizar telefone do usuário → 200
+PUT {{gateway}}/api/usuarios/4/telefones/1
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "numero": "911110000" }
+
+### 6. VENDEDOR gerencia telefone de NÃO-cliente (usuário 2) → 403
+POST {{gateway}}/api/usuarios/2/telefones
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{ "telefoneId": 1 }
+
+### 7. Excluir registro de telefone associado → 409
+DELETE {{usuarioSvc}}/api/telefones/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 8. Desassociar do usuário 4 → 204
+DELETE {{gateway}}/api/usuarios/4/telefones/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### 9. Agora excluir o registro → 204
+DELETE {{usuarioSvc}}/api/telefones/1
+Authorization: Bearer {{loginAdmin.response.body.token}}

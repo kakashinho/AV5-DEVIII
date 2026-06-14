@@ -1,0 +1,173 @@
+@gateway = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+### Login VENDEDOR
+# @name loginVendedor
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "vendedor", "senha": "123456" }
+
+### Login CLIENTE
+# @name loginCliente
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "cliente", "senha": "123456" }
+
+# =========================================================
+# MERCADORIAS — seed: 1 (Roda Toyota, 29 un) e 2 (Roda Genérica, 29 un)
+# =========================================================
+
+### Listar (ADMIN) → 200
+GET {{gateway}}/api/mercadorias
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Buscar 1 → 200 (observe o campo quantidadeEstoque)
+GET {{gateway}}/api/mercadorias/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### CLIENTE não acessa o catálogo → 403
+GET {{gateway}}/api/mercadorias
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### Inexistente → 404
+GET {{gateway}}/api/mercadorias/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# =========================================================
+# CRIAÇÃO (regra 12)
+# =========================================================
+
+### Criar mercadoria sem empresa → 201 (vira a mercadoria 3)
+POST {{gateway}}/api/mercadorias
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "nome": "Pneu Aro 17",
+  "descricao": "Teste",
+  "valor": 450.00,
+  "quantidadeEstoque": 10,
+  "validade": "2030-01-01",
+  "fabricacao": "2026-01-01"
+}
+
+### Estoque inicial negativo → 400 (regra 12)
+POST {{gateway}}/api/mercadorias
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "nome": "Inválida",
+  "valor": 10.00,
+  "quantidadeEstoque": -5,
+  "validade": "2030-01-01",
+  "fabricacao": "2026-01-01"
+}
+
+### Validade anterior à fabricação → 400
+POST {{gateway}}/api/mercadorias
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "nome": "Inválida",
+  "valor": 10.00,
+  "quantidadeEstoque": 5,
+  "validade": "2020-01-01",
+  "fabricacao": "2026-01-01"
+}
+
+### VENDEDOR tenta criar → 403 (POST é ADMIN/GERENTE)
+POST {{gateway}}/api/mercadorias
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{
+  "nome": "Não pode",
+  "valor": 10.00,
+  "quantidadeEstoque": 5,
+  "validade": "2030-01-01",
+  "fabricacao": "2026-01-01"
+}
+
+# =========================================================
+# ESTOQUE (regras 11 e 35 — PATCH /estoque é a única via)
+# =========================================================
+
+### Consumir 1 unidade da mercadoria 3 → 200 (10 → 9)
+PATCH {{gateway}}/api/mercadorias/3/estoque
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "quantidade": 1, "operacao": "CONSUMIR" }
+
+### Restaurar 1 unidade → 200 (9 → 10)
+PATCH {{gateway}}/api/mercadorias/3/estoque
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "quantidade": 1, "operacao": "RESTAURAR" }
+
+### Consumir mais que o estoque → 409 (regra 11 — nunca negativo)
+PATCH {{gateway}}/api/mercadorias/3/estoque
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "quantidade": 9999, "operacao": "CONSUMIR" }
+
+### Operação inválida → 400
+PATCH {{gateway}}/api/mercadorias/3/estoque
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "quantidade": 1, "operacao": "ZERAR" }
+
+### VENDEDOR pode ajustar estoque → 200 (usado pela venda)
+PATCH {{gateway}}/api/mercadorias/3/estoque
+Content-Type: application/json
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+{ "quantidade": 1, "operacao": "RESTAURAR" }
+
+### PUT não altera quantidade (confira: quantidadeEstoque permanece)
+PUT {{gateway}}/api/mercadorias/3
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "nome": "Pneu Aro 17 v2",
+  "valor": 480.00,
+  "quantidadeEstoque": 999
+}
+
+# =========================================================
+# EXCLUSÃO E DESASSOCIAÇÃO (regras 13, 14, 15)
+# =========================================================
+
+### Excluir mercadoria 1 (associada à empresa 1) → 409 (regra 13)
+DELETE {{gateway}}/api/mercadorias/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Desassociar mercadoria 1 da empresa (está na venda 1) → 409 (regra 15)
+DELETE {{gateway}}/api/empresas/1/mercadorias/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Excluir mercadoria 3 (sem empresa, sem vendas) → 204
+# Com o venda-service PARADO (docker stop venda-service) → 503 (fail-closed)
+DELETE {{gateway}}/api/mercadorias/3
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Associar mercadoria 2 à empresa via PATCH → 200
+PATCH {{gateway}}/api/mercadorias/2/empresa
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "empresaId": 1 }

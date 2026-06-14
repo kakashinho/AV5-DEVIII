@@ -1,0 +1,45 @@
+@gateway = http://localhost:8080
+# O gateway agora roteia /api/telefones para o usuario-service:
+@usuarioSvc = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+# =========================================================
+# TELEFONES — direto no :8081
+# =========================================================
+
+### Listar → 200
+GET {{usuarioSvc}}/api/telefones
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Criar → 201
+POST {{usuarioSvc}}/api/telefones
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "ddd": "011", "numero": "987654321" }
+
+### Buscar 1 → 200
+GET {{usuarioSvc}}/api/telefones/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Atualizar 1 → 200
+PUT {{usuarioSvc}}/api/telefones/1
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "numero": "911112222" }
+
+### Inexistente → 404
+GET {{usuarioSvc}}/api/telefones/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Excluir telefone sem vínculo → 204
+# (se estiver associado a um usuário → 409)
+DELETE {{usuarioSvc}}/api/telefones/1
+Authorization: Bearer {{loginAdmin.response.body.token}}

@@ -1,0 +1,112 @@
+@gateway = http://localhost:8080
+
+# =========================================================
+# AUTENTICAÇÃO (via gateway → auth-service)
+# =========================================================
+
+### Mapa da API (rota pública do gateway)
+GET {{gateway}}/
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+### Login GERENTE
+# @name loginGerente
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "gerente", "senha": "123456" }
+
+### Login VENDEDOR
+# @name loginVendedor
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "vendedor", "senha": "123456" }
+
+### Login CLIENTE
+# @name loginCliente
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "cliente", "senha": "123456" }
+
+### Login por CÓDIGO DE BARRAS (perfil CLIENTE) → 200
+# @name loginBarra
+POST {{gateway}}/auth/login/codigo-barra
+Content-Type: application/json
+
+{ "codigo": 12345678 }
+
+### Código de barras inexistente → 401
+POST {{gateway}}/auth/login/codigo-barra
+Content-Type: application/json
+
+{ "codigo": 99999999 }
+
+### Senha errada → 401
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "errada" }
+
+### Body vazio → 401
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{}
+
+# =========================================================
+# VALIDAÇÃO DE TOKEN
+# =========================================================
+
+### Validar token do ADMIN → 200 { valido, subject, perfis }
+GET {{gateway}}/auth/validar
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Validar token inválido → 401
+GET {{gateway}}/auth/validar
+Authorization: Bearer abc.def.ghi
+
+# =========================================================
+# GATEWAY — CONTROLE DE ACESSO
+# =========================================================
+
+### Sem token em rota protegida → 401 "Token ausente"
+GET {{gateway}}/api/usuarios
+
+### Token ADMIN acessa /api/usuarios → 200
+GET {{gateway}}/api/usuarios
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Token GERENTE acessa /api/usuarios → 200
+GET {{gateway}}/api/usuarios
+Authorization: Bearer {{loginGerente.response.body.token}}
+
+### Token VENDEDOR acessa /api/usuarios → 200
+GET {{gateway}}/api/usuarios
+Authorization: Bearer {{loginVendedor.response.body.token}}
+
+### CLIENTE não acessa lista de usuários → 403
+GET {{gateway}}/api/usuarios
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### CLIENTE acessa o próprio cadastro (usuário 4) → 200
+GET {{gateway}}/api/usuarios/4
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### CLIENTE tenta acessar cadastro alheio (usuário 1) → 403
+GET {{gateway}}/api/usuarios/1
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+### Rota não roteada pelo gateway → 404 "Rota não encontrada"
+GET {{gateway}}/api/documentos
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### /me — identifica o usuário autenticado pelo nomeUsuario → 200
+GET {{gateway}}/api/usuarios/me?nomeUsuario=cliente
+Authorization: Bearer {{loginCliente.response.body.token}}

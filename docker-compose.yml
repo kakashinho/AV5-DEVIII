@@ -1,0 +1,161 @@
+services:
+
+  auth-service:
+    build: ./auth-service
+    container_name: auth-service
+    # ports:
+    #   - "8085:8085"
+    restart: on-failure
+    environment:
+      SPRING_APPLICATION_JSON: >
+        {
+          "auth.self.url": "http://auth-service:8085",
+          "gateway.url":   "http://gateway-service:8080",
+          "servico.usuario.url": "http://usuario-service:8081",
+          "jwt.secret": "${JWT_SECRET:-Kx0Gwj7CSKPVMCPgOL8hwpTilEVvney7gt1123quv7ZyNLGHypzXJxlAX2ZuynSq}"
+        }
+    depends_on:
+      - usuario-service
+    networks:
+      - automanager-net
+
+  empresa-service:
+    build: ./empresa-service
+    container_name: empresa-service
+    # ports:
+    #   - "8082:8082"
+    restart: on-failure
+    environment:
+      SPRING_APPLICATION_JSON: >
+        {
+          "servico.usuario.url": "http://usuario-service:8081",
+          "servico.catalogo.url": "http://catalogo-service:8083",
+          "servico.venda.url": "http://venda-service:8086",
+          "jwt.secret": "${JWT_SECRET:-9fwQhAmxR6MUTRPBEdOSwCYlXrCYkPpHP9yRbBv8KbxdmNNxFLmJFjSdhVnnPzmJ}"
+        }
+    depends_on:
+      - usuario-service
+      - catalogo-service
+      - venda-service
+    networks:
+      - automanager-net
+    volumes:
+      - empresa-data:/app/data
+
+  catalogo-service:
+    build: ./catalogo-service
+    container_name: catalogo-service
+    # ports:
+    #   - "8083:8083"
+    restart: on-failure
+    environment:
+      SPRING_APPLICATION_JSON: >
+        {
+          "servico.venda.url":    "http://venda-service:8086",
+          "servico.empresa.url":  "http://empresa-service:8082",
+          "jwt.secret": "${JWT_SECRET:-9fwQhAmxR6MUTRPBEdOSwCYlXrCYkPpHP9yRbBv8KbxdmNNxFLmJFjSdhVnnPzmJ}",
+          "internal.token": "${INTERNAL_TOKEN:-6GDO3tXnUGx4ec459DI6xt7KRyGpODyRYt7v2O85Tm5rAqlx}"
+        }
+    networks:
+      - automanager-net
+    volumes:
+      - catalogo-data:/app/data
+
+  usuario-service:
+    build: ./usuario-service
+    container_name: usuario-service
+    # ports:
+    #   - "8081:8081"
+    restart: on-failure
+    environment:
+      SPRING_APPLICATION_JSON: >
+        {
+          "servico.venda.url": "http://venda-service:8086",
+          "servico.veiculo.url": "http://veiculo-service:8084",
+          "jwt.secret": "${JWT_SECRET:-9fwQhAmxR6MUTRPBEdOSwCYlXrCYkPpHP9yRbBv8KbxdmNNxFLmJFjSdhVnnPzmJ}"
+        }
+    networks:
+      - automanager-net
+    volumes:
+      - usuario-data:/app/data
+
+  veiculo-service:
+    build: ./veiculo-service
+    container_name: veiculo-service
+    # ports:
+    #   - "8084:8084"
+    restart: on-failure
+    environment:
+      SPRING_APPLICATION_JSON: >
+        {
+          "servico.usuario.url": "http://usuario-service:8081",
+          "servico.venda.url":   "http://venda-service:8086",
+          "jwt.secret": "${JWT_SECRET:-9fwQhAmxR6MUTRPBEdOSwCYlXrCYkPpHP9yRbBv8KbxdmNNxFLmJFjSdhVnnPzmJ}"
+        }
+    depends_on:
+      - usuario-service
+    networks:
+      - automanager-net
+    volumes:
+      - veiculo-data:/app/data
+
+  venda-service:
+    build: ./venda-service
+    container_name: venda-service
+    # ports:
+    #   - "8086:8086"
+    restart: on-failure
+    environment:
+      SPRING_APPLICATION_JSON: >
+        {
+          "servico.usuario.url": "http://usuario-service:8081",
+          "servico.veiculo.url": "http://veiculo-service:8084",
+          "servico.catalogo.url": "http://catalogo-service:8083",
+          "jwt.secret": "${JWT_SECRET:-9fwQhAmxR6MUTRPBEdOSwCYlXrCYkPpHP9yRbBv8KbxdmNNxFLmJFjSdhVnnPzmJ}",
+          "internal.token": "${INTERNAL_TOKEN:-XrIqElIQlFhxDyP1IHlKAWQuZMkCxurFHwJ65874H3YKeSsR}"
+        }
+    depends_on:
+      - usuario-service
+      - catalogo-service
+    networks:
+      - automanager-net
+    volumes:
+      - venda-data:/app/data
+
+  gateway-service:
+    build: ./gateway-service
+    container_name: gateway-service
+    ports:
+      - "8080:8080"
+    restart: on-failure
+    environment:
+      SPRING_APPLICATION_JSON: >
+        {
+          "gateway.self.url":     "http://gateway-service:8080",
+          "gateway.auth.url":     "http://auth-service:8085",
+          "gateway.usuario.url":  "http://usuario-service:8081",
+          "gateway.empresa.url":  "http://empresa-service:8082",
+          "gateway.catalogo.url": "http://catalogo-service:8083",
+          "gateway.veiculo.url":  "http://veiculo-service:8084",
+          "gateway.venda.url":    "http://venda-service:8086"
+        }
+    depends_on:
+      - auth-service
+      - empresa-service
+      - catalogo-service
+      - usuario-service
+      - veiculo-service
+      - venda-service
+    networks:
+      - automanager-net
+
+networks:
+  automanager-net:
+    driver: bridge
+
+volumes:
+  usuario-data:
+  empresa-data:
+  catalogo-data:
+  veiculo-data:
+  venda-data:

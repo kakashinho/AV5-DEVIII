@@ -1,0 +1,95 @@
+@gateway = http://localhost:8080
+# O gateway agora roteia /api/documentos para o usuario-service:
+@usuarioSvc = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+# =========================================================
+# DOCUMENTOS (regras 23, 36-40) — direto no :8081
+# =========================================================
+
+### Listar → 200
+GET {{usuarioSvc}}/api/documentos
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Criar CPF formatado → 201 com numero NORMALIZADO "39053344705" (regra 36)
+POST {{usuarioSvc}}/api/documentos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "CPF",
+  "numero": "390.533.447-05",
+  "dataEmissao": "2020-01-01"
+}
+
+### Duplicado (mesmo tipo+numero, mesmo com máscara diferente) → 409 (regra 23 — correção)
+POST {{usuarioSvc}}/api/documentos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "CPF",
+  "numero": "39053344705",
+  "dataEmissao": "2021-01-01"
+}
+
+### CPF com menos de 11 dígitos → 400 (regra 37)
+POST {{usuarioSvc}}/api/documentos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "CPF",
+  "numero": "123",
+  "dataEmissao": "2020-01-01"
+}
+
+### CNPJ válido (14 dígitos) → 201
+POST {{usuarioSvc}}/api/documentos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "CNPJ",
+  "numero": "12.345.678/0001-95",
+  "dataEmissao": "2020-01-01"
+}
+
+### RG com menos de 5 caracteres → 400 (regra 40)
+POST {{usuarioSvc}}/api/documentos
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "RG",
+  "numero": "12",
+  "dataEmissao": "2020-01-01"
+}
+
+### Atualizar número do documento 1 → 200 (normaliza de novo)
+PUT {{usuarioSvc}}/api/documentos/1
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "numero": "529.982.247-25" }
+
+### Atualizar para número de outro documento existente → 409 (regra 23)
+PUT {{usuarioSvc}}/api/documentos/2
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tipo": "CPF", "numero": "529.982.247-25" }
+
+### Excluir documento sem vínculo → 204
+DELETE {{usuarioSvc}}/api/documentos/2
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Via gateway → 404 "Rota não encontrada" (lacuna de roteamento)
+GET {{gateway}}/api/documentos
+Authorization: Bearer {{loginAdmin.response.body.token}}

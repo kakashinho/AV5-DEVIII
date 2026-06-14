@@ -1,0 +1,155 @@
+@gateway = http://localhost:8080
+# O gateway agora roteia /api/empresas/{id}/usuarios/* corretamente p/ o empresa-service:
+@empresaDireto = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+### Login CLIENTE
+# @name loginCliente
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "cliente", "senha": "123456" }
+
+# =========================================================
+# EMPRESAS — seed: empresa 1 (Toyota SP Centro)
+# =========================================================
+
+### Listar → 200
+GET {{gateway}}/api/empresas
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Buscar 1 → 200 (com totalUsuarios/totalMercadorias/totalServicos/totalVendas)
+GET {{gateway}}/api/empresas/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Inexistente → 404
+GET {{gateway}}/api/empresas/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Criar empresa → 201 (vira a empresa 2)
+POST {{gateway}}/api/empresas
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "razaoSocial": "Oficina Teste Ltda",
+  "nomeFantasia": "Oficina Teste",
+  "endereco": {
+    "estado": "SP",
+    "cidade": "Campinas",
+    "bairro": "Centro",
+    "rua": "Rua A",
+    "numero": "10",
+    "codigoPostal": "13000-000"
+  },
+  "telefones": [
+    { "ddd": "019", "numero": "999990000" }
+  ]
+}
+
+### Atualizar empresa 2 → 200
+PUT {{gateway}}/api/empresas/2
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "nomeFantasia": "Oficina Teste Renomeada" }
+
+### Definir endereço da empresa 2 → 200
+POST {{gateway}}/api/empresas/2/endereco
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "estado": "SP",
+  "cidade": "Campinas",
+  "bairro": "Taquaral",
+  "rua": "Rua B",
+  "numero": "20",
+  "codigoPostal": "13100-000"
+}
+
+# =========================================================
+# SUB-RECURSOS VIA GATEWAY (roteados para outros serviços)
+# =========================================================
+
+### Usuários da empresa 1 → 200 (roteado para usuario-service)
+GET {{gateway}}/api/empresas/1/usuarios
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Usuários da empresa 1 filtrando por perfil → 200
+GET {{gateway}}/api/empresas/1/usuarios?perfil=ROLE_VENDEDOR
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Mercadorias da empresa 1 → 200 (roteado para catalogo-service)
+GET {{gateway}}/api/empresas/1/mercadorias
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Serviços da empresa 1 → 200
+GET {{gateway}}/api/empresas/1/servicos
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Vendas da empresa 1 → 200 (roteado para venda-service)
+GET {{gateway}}/api/empresas/1/vendas
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Vendas da empresa 1 com período → 200
+GET {{gateway}}/api/empresas/1/vendas?dataInicio=2026-01-01&dataFim=2026-12-31
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Veículos atendidos pela empresa 1 → 200 (agregação no venda-service)
+GET {{gateway}}/api/empresas/1/veiculos
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# =========================================================
+# ASSOCIAR/DESASSOCIAR USUÁRIO (regra 21)
+# O gateway roteia /api/empresas/{id}/usuarios/* para o empresa-service.
+# =========================================================
+
+### Associar usuário 4 à empresa 2 (já pertence à 1) → 409 (regra 21)
+POST {{empresaDireto}}/api/empresas/2/usuarios/4
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Desassociar usuário 4 da empresa 1 → 204
+DELETE {{empresaDireto}}/api/empresas/1/usuarios/4
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Agora associar usuário 4 à empresa 2 → 200/204
+POST {{empresaDireto}}/api/empresas/2/usuarios/4
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Voltar usuário 4 para a empresa 1 (desassociar e associar) → 204
+DELETE {{empresaDireto}}/api/empresas/2/usuarios/4
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### → 200/204
+POST {{empresaDireto}}/api/empresas/1/usuarios/4
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# =========================================================
+# EXCLUSÃO (regra 2) E REGRA CONTÁBIL (regra 32)
+# =========================================================
+
+### Excluir empresa 1 (tem vendas) → 409 (regra 2)
+DELETE {{gateway}}/api/empresas/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Desassociar venda 1 da empresa 1 → 409 (regra 32 — proibido sempre)
+DELETE {{gateway}}/api/empresas/1/vendas/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Excluir empresa 2 (sem vendas) → 204
+DELETE {{gateway}}/api/empresas/2
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### CLIENTE tenta criar empresa → 403
+POST {{gateway}}/api/empresas
+Content-Type: application/json
+Authorization: Bearer {{loginCliente.response.body.token}}
+
+{ "razaoSocial": "Não pode" }

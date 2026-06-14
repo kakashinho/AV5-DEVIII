@@ -1,0 +1,95 @@
+@gateway = http://localhost:8080
+# O gateway agora roteia /api/credenciais para o usuario-service:
+@usuarioSvc = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+# =========================================================
+# CREDENCIAIS (regras 25, 47) — seed: 1=admin, 2=gerente, 3=vendedor, 4=cliente
+# =========================================================
+
+### Listar → 200
+GET {{usuarioSvc}}/api/credenciais
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Criar credencial USUARIO_SENHA → 201 (vira a credencial 5)
+POST {{usuarioSvc}}/api/credenciais
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "USUARIO_SENHA",
+  "nomeUsuario": "novo.usuario",
+  "senha": "senha123"
+}
+
+### nomeUsuario duplicado → 409 (regra 25)
+POST {{usuarioSvc}}/api/credenciais
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{
+  "tipo": "USUARIO_SENHA",
+  "nomeUsuario": "admin",
+  "senha": "qualquer"
+}
+
+### Tipo inválido → 400
+POST {{usuarioSvc}}/api/credenciais
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tipo": "BIOMETRIA", "nomeUsuario": "x", "senha": "y" }
+
+### USUARIO_SENHA sem senha → 400
+POST {{usuarioSvc}}/api/credenciais
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tipo": "USUARIO_SENHA", "nomeUsuario": "sem.senha" }
+
+### Criar credencial CODIGO_BARRA → 201
+POST {{usuarioSvc}}/api/credenciais
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "tipo": "CODIGO_BARRA", "codigo": 55554444 }
+
+### Inativar a credencial 5 → 200 (regra 47 — atualização parcial)
+PUT {{usuarioSvc}}/api/credenciais/5
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "inativo": true }
+
+### Trocar senha da credencial 5 → 200 (re-encode BCrypt)
+PUT {{usuarioSvc}}/api/credenciais/5
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "senha": "novaSenha456" }
+
+### Excluir credencial associada a usuário (1 = admin) → 409 (regra 22)
+DELETE {{usuarioSvc}}/api/credenciais/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Excluir credencial sem vínculo (5) → 204
+DELETE {{usuarioSvc}}/api/credenciais/5
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+# =========================================================
+# ⚠ PROBLEMA CONHECIDO — banco separado do auth-service
+# Credencial criada aqui NÃO existe no auth_db; o login abaixo
+# retorna 401 mesmo com a credencial válida no usuario-service.
+# =========================================================
+
+### Login com credencial criada em runtime → 401 (limitação documentada)
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "novo.usuario", "senha": "senha123" }

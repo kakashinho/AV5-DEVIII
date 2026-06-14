@@ -1,0 +1,51 @@
+@gateway = http://localhost:8080
+# O gateway agora roteia /api/emails para o usuario-service:
+@usuarioSvc = http://localhost:8080
+
+### Login ADMIN
+# @name loginAdmin
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{ "nomeUsuario": "admin", "senha": "123456" }
+
+# =========================================================
+# EMAILS (regras 24 e 41) — seed: 1=a@a.com, 2=cliente@exemplo.com
+# =========================================================
+
+### Listar → 200
+GET {{usuarioSvc}}/api/emails
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Criar com maiúsculas e espaços → 201 salvo como "novo@email.com" (regra 41 — correção)
+POST {{usuarioSvc}}/api/emails
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "endereco": "  NOVO@Email.COM  " }
+
+### Duplicado (mesmo endereço com outra caixa) → 409 (regra 24)
+POST {{usuarioSvc}}/api/emails
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "endereco": "novo@EMAIL.com" }
+
+### Atualizar email 3 → 200 (também normaliza)
+PUT {{usuarioSvc}}/api/emails/3
+Content-Type: application/json
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+{ "endereco": "Renomeado@Email.com" }
+
+### Excluir email associado a usuário (1 = a@a.com do vendedor) → 409
+DELETE {{usuarioSvc}}/api/emails/1
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Excluir email sem vínculo (3) → 204
+DELETE {{usuarioSvc}}/api/emails/3
+Authorization: Bearer {{loginAdmin.response.body.token}}
+
+### Inexistente → 404
+GET {{usuarioSvc}}/api/emails/999999
+Authorization: Bearer {{loginAdmin.response.body.token}}
